@@ -1,0 +1,100 @@
+name: Build SAMPX Client
+
+on:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - main
+    paths:
+      - "client/**"
+      - ".github/workflows/build-client.yml"
+
+  pull_request:
+    paths:
+      - "client/**"
+      - ".github/workflows/build-client.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build sampx.asi (Windows x86)
+    runs-on: windows-2025-vs2026
+
+    steps:
+      # 1. Checkout SAMPX source
+      - name: Checkout SAMPX
+        uses: actions/checkout@v4
+
+      # 2. Checkout Plugin SDK
+      - name: Checkout Plugin SDK
+        uses: actions/checkout@v4
+        with:
+          repository: DK22Pac/plugin-sdk
+          ref: master
+          path: deps/plugin-sdk
+          submodules: recursive
+
+      # 3. Setup MSBuild
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      # 4. Generate Plugin SDK Visual Studio project
+      - name: Generate Plugin SDK project
+        shell: cmd
+        run: |
+          cd deps\plugin-sdk
+          set PLUGIN_SDK_DIR=%CD%
+          call tools\generate\Visual Studio.bat
+
+      # 5. Build Plugin SDK (GTA SA)
+      - name: Build Plugin SDK
+        shell: cmd
+        run: |
+          cd deps\plugin-sdk
+          set PLUGIN_SDK_DIR=%CD%
+
+          msbuild plugin.slnx ^
+            /property:Configuration=zDebug ^
+            /property:Platform="Mixed Platforms" ^
+            /target:plugin_sa ^
+            /m ^
+            /verbosity:minimal
+
+      # 6. Verify Plugin.lib
+      - name: Verify Plugin SDK library
+        shell: pwsh
+        run: |
+          $lib = "deps/plugin-sdk/output/lib/Plugin.lib"
+
+          if (!(Test-Path $lib)) {
+            Write-Error "Plugin.lib was not generated: $lib"
+            exit 1
+          }
+
+          Write-Host "Plugin SDK library found: $lib"
+
+      # 7. Configure SAMPX
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          cmake -S client -B client/build `
+            -G "Visual Studio 18 2026" `
+            -A Win32 `
+            -DPLUGIN_SDK_DIR="$env:GITHUB_WORKSPACE/deps/plugin-sdk"
+
+      # 8. Compile SAMPX
+      - name: Build SAMPX
+        run: |
+          cmake --build client/build --config Release --parallel
+
+      # 9. Upload ASI artifact
+      - name: Upload sampx.asi
+        uses: actions/upload-artifact@v4
+        with:
+          name: sampx-client-win32
+          path: client/build/**/*.asi
+          if-no-files-found: error
+          retention-days: 14
