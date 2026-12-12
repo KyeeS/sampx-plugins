@@ -5,11 +5,11 @@ on:
   push:
     paths:
       - "client/**"
-      - ".github/workflows/build-sampx.yml"
+      - ".github/workflows/build-client.yml"
   pull_request:
     paths:
       - "client/**"
-      - ".github/workflows/build-sampx.yml"
+      - ".github/workflows/build-client.yml"
 
 permissions:
   contents: read
